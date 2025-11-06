@@ -1,0 +1,21 @@
+{
+  "name": "bookkeeping-electron-ts",
+  "version": "1.0.0",
+  "description": "Local double-entry bookkeeping app (Electron + SQLite, TypeScript)",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "electron .",
+    "dev": "tsc && electron ."
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^20.0.0",
+    "electron": "^39.1.0",
+    "typescript": "^5.5.0"
+  },
+  "dependencies": {
+    "sqlite": "^5.1.1",
+    "sqlite3": "^5.1.7"
+  }
+}

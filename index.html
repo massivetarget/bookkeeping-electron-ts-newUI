@@ -1,0 +1,198 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';">
+
+  <title>📘 Bookkeeping (Double Entry)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{--bg:#f4f6f8;--card:#fff;--border:#e0e0e0;--primary:#0078d7;--text:#222;--sidebar:#fff}
+    [data-theme="dark"]{--bg:#1e1e1e;--card:#2c2c2c;--border:#3a3a3a;--primary:#4ea3ff;--text:#f0f0f0;--sidebar:#252525}
+    body{font-family:Segoe UI,Roboto,Arial;margin:0;display:flex;height:100vh;background:var(--bg);color:var(--text)}
+    #sidebar{width:260px;background:var(--sidebar);border-right:1px solid var(--border);padding:20px;display:flex;flex-direction:column}
+    #sidebar h2{color:var(--primary);text-align:center;margin:0 0 18px}
+    .nav-item{padding:10px;margin-bottom:6px;border-radius:6px;cursor:pointer}
+    .nav-item:hover,.nav-item.active{background:var(--primary);color:#fff}
+    .summary-card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center;margin-top:10px}
+    .summary-card h4{margin:0;color:var(--primary);font-size:.9em}
+    .summary-card p{margin:6px 0 0;font-weight:bold}
+    #themeToggle{margin-top:auto;background:var(--primary);color:#fff;border:none;padding:8px;border-radius:6px;cursor:pointer}
+    #main{flex:1;padding:20px;overflow:auto}
+    section{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:20px;display:none}
+    section.active{display:block}
+    h3{color:var(--primary);border-bottom:1px solid var(--border);padding-bottom:6px;margin-top:0}
+    form{display:flex;flex-wrap:wrap;gap:10px}
+    input,select,button{padding:8px 10px;border:1px solid var(--border);border-radius:6px}
+    button{background:var(--primary);color:#fff;border:none;cursor:pointer}
+    .account-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:12px}
+    .account-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;text-align:center;cursor:pointer;transition:transform .12s}
+    .account-card:hover{transform:translateY(-4px);background:#f0f8ff}
+    #backBtn{background:#777;margin-bottom:10px}
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{border-bottom:1px solid var(--border);padding:8px;text-align:center}
+    th{background:#f0f4f8}
+    footer{font-size:13px;color:#888;text-align:center;margin-top:10px}
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <h2>📘 Bookkeeping</h2>
+    <div class="nav-item active" data-target="accountsList">💼 Accounts</div>
+    <div class="nav-item" data-target="entries">📒 Double Entry</div>
+    <div class="summary-card"><h4>Assets</h4><p id="summaryAssets">0</p></div>
+    <div class="summary-card"><h4>Income</h4><p id="summaryIncome">0</p></div>
+    <div class="summary-card"><h4>Expenses</h4><p id="summaryExpenses">0</p></div>
+    <button id="themeToggle">🌙 Dark Mode</button>
+  </aside>
+
+  <main id="main">
+    <section id="accountsList" class="active">
+      <h3>Chart of Accounts</h3>
+      <form id="accountForm">
+        <input id="accountName" placeholder="Account Name" required />
+        <select id="accountType">
+          <option>Asset</option><option>Liability</option><option>Equity</option><option>Income</option><option>Expense</option>
+        </select>
+        <button type="submit">Add Account</button>
+      </form>
+      <div id="accountsGrid" class="account-grid"></div>
+    </section>
+
+    <section id="entries">
+      <button id="backBtn">⬅ Back to Accounts</button>
+      <h3>Journal Entry for <span id="selectedAccountName">...</span></h3>
+      <form id="entryForm">
+        <select id="debit"></select>
+        <select id="credit"></select>
+        <input type="number" id="amount" step="0.01" placeholder="Amount" required />
+        <input type="text" id="particular" placeholder="Particular" required />
+        <button type="submit">Record Entry</button>
+      </form>
+      <table>
+        <thead><tr><th>Date</th><th>Debit</th><th>Credit</th><th>Amount</th><th>Particular</th></tr></thead>
+        <tbody id="entriesBody"></tbody>
+      </table>
+    </section>
+
+    <footer>© 2025 Bookkeeping</footer>
+  </main>
+
+  <script>
+    const sections=document.querySelectorAll('section');
+    const navItems=document.querySelectorAll('.nav-item');
+    const themeBtn=document.getElementById('themeToggle');
+    const accountsList=document.getElementById('accountsList');
+    const entriesSection=document.getElementById('entries');
+    const accountsGrid=document.getElementById('accountsGrid');
+    const selectedAccountName=document.getElementById('selectedAccountName');
+    const backBtn=document.getElementById('backBtn');
+    const debitSelect=document.getElementById('debit');
+    const creditSelect=document.getElementById('credit');
+    const entriesBody=document.getElementById('entriesBody');
+
+    themeBtn.onclick=()=>{const d=document.body.getAttribute('data-theme')==='dark';document.body.setAttribute('data-theme',d?'light':'dark');themeBtn.textContent=d?'🌙 Dark Mode':'☀️ Light Mode';};
+
+    navItems.forEach(n=>n.onclick=()=>{navItems.forEach(i=>i.classList.remove('active'));sections.forEach(s=>s.classList.remove('active'));n.classList.add('active');document.getElementById(n.dataset.target).classList.add('active');});
+
+    backBtn.onclick=()=>{entriesSection.classList.remove('active');accountsList.classList.add('active');};
+
+    async function loadAccounts(){
+      try{
+        const svc=window.services?.AccountService;
+        if(!svc) return console.warn('AccountService missing (preload).');
+        const accounts=await svc.getAll();
+        if(!accounts?.length){accountsGrid.innerHTML='<p style="color:#777">No accounts yet.</p>';return;}
+        renderAccounts(accounts);fillSelect(accounts);await loadSidebarTotals();
+      }catch(e){console.error(e);}
+    }
+
+    function renderAccounts(a){
+      accountsGrid.innerHTML=a.map(x=>`<div class="account-card" data-id="${x.id}" data-name="${x.name}"><h4>${x.name}</h4><div style="color:#666">${x.type}</div></div>`).join('');
+      document.querySelectorAll('.account-card').forEach(c=>c.onclick=async ()=>{
+        selectedAccountName.textContent=c.dataset.name;
+        accountsList.classList.remove('active');
+        entriesSection.classList.add('active');
+        debitSelect.value=c.dataset.name;
+        await loadEntriesForAccount(c.dataset.name);
+      });
+    }
+
+    function fillSelect(a){
+      const options=a.map(x=>`<option value="${x.name}">${x.name}</option>`).join('');
+      debitSelect.innerHTML=options;creditSelect.innerHTML=options;
+    }
+
+    async function loadEntriesForAccount(accountName){
+      try{
+        const svc=window.services?.EntryService;
+        if(!svc) return;
+        const entries=await svc.getAll(); // we filter client-side
+        const filtered=entries.filter(e=>e.debit===accountName || e.credit===accountName);
+        entriesBody.innerHTML=filtered.map(r=>`<tr><td>${new Date(r.date).toLocaleString()}</td><td>${r.debit}</td><td>${r.credit}</td><td>${r.amount.toFixed(2)}</td><td>${r.particular}</td></tr>`).join('');
+      }catch(e){console.error(e);}
+    }
+
+    document.getElementById('accountForm').onsubmit=async e=>{
+      e.preventDefault();
+      const n=document.getElementById('accountName').value.trim();
+      const t=document.getElementById('accountType').value;
+      if(!n) return;
+      await window.services.AccountService.add(n,t);
+      e.target.reset();
+      await loadAccounts();
+    };
+
+    document.getElementById('entryForm').onsubmit=async e=>{
+      e.preventDefault();
+      const debit=debitSelect.value;
+      const credit=creditSelect.value;
+      const amount=Number(document.getElementById('amount').value);
+      const particular=document.getElementById('particular').value.trim();
+      if(!debit||!credit||!amount||!particular) return alert('Fill all fields');
+      await window.services.EntryService.add(debit,credit,amount,particular);
+      await loadEntriesForAccount(selectedAccountName.textContent);
+      await loadSidebarTotals();
+      e.target.reset();
+    };
+
+    async function loadSidebarTotals(){
+      try{
+        const acctSvc=window.services?.AccountService;
+        const entrySvc=window.services?.EntryService;
+        if(!acctSvc||!entrySvc) return;
+        const accounts=await acctSvc.getAll();
+        const entries=await entrySvc.getAll();
+        const assets=accounts.filter(a=>a.type==='Asset').map(a=>a.name);
+        let totalAssets=0,totalIncome=0,totalExpenses=0;
+        for(const e of entries){
+          if(assets.includes(e.debit)) totalAssets+=e.amount;
+          if(e.credit && accounts.find(a=>a.name===e.credit && a.type==='Income')) totalIncome+=e.amount;
+          if(e.credit && accounts.find(a=>a.name===e.credit && a.type==='Expense')) totalExpenses+=e.amount;
+        }
+        document.getElementById('summaryAssets').textContent=totalAssets.toFixed(2);
+        document.getElementById('summaryIncome').textContent=totalIncome.toFixed(2);
+        document.getElementById('summaryExpenses').textContent=totalExpenses.toFixed(2);
+      }catch(e){console.error(e);}
+    }
+
+document.addEventListener("DOMContentLoaded", async () => {
+  // Wait until preload has exposed the services
+  let tries = 0;
+  while (!window.services && tries < 50) {
+    await new Promise((r) => setTimeout(r, 100)); // wait 100ms
+    tries++;
+  }
+
+  if (!window.services) {
+    console.error("⚠️ services not found even after waiting");
+    return;
+  }
+
+  console.log("✅ Services ready — loading accounts");
+  await loadAccounts();
+});
+
+  </script>
+</body>
+</html>
